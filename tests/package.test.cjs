@@ -6,6 +6,12 @@ const { join } = require('node:path');
 const { tmpdir } = require('node:os');
 const manifest = require('../auto-pin/ghost.json');
 
+test('the bundled MIT license matches the repository license', () => {
+  const license = readFileSync(join(__dirname, '../LICENSE'), 'utf8');
+  assert.match(license, /^MIT License/);
+  assert.equal(readFileSync(join(__dirname, '../auto-pin/LICENSE'), 'utf8'), license);
+});
+
 test('manifest grants metadata events and the two necessary groups only', () => {
   assert.equal(manifest.id, 'auto-pin');
   assert.equal(manifest.launch, 'resident');

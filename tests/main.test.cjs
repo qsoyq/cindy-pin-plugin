@@ -43,7 +43,7 @@ function boot({ rows = [row('a')], settings = {}, list, write, preferences } = {
       return preferences ? preferences() : { ok: true, json: async () => settings };
     }
   });
-  const emit = (name, sessionId = 'a') => receive({ type: 'event', name, data: { sessionId } });
+  const emit = (name, sessionId = 'a', extra = {}) => receive({ type: 'event', name, data: { sessionId }, ...extra });
   async function first(id) { await emit(created, id); await emit(started, id); }
   return { receive, emit, first, reads, writes, warnings, advance: ms => { time += ms; } };
 }
@@ -69,15 +69,58 @@ test('old chat, empty draft, unrelated events, remote IDs and archive do not tri
   assert.deepEqual([h.reads, h.writes], [[], []]);
 });
 
-test('out-of-order events work within ten seconds only', async () => {
+test('out-of-order events work up to and including ten seconds only', async () => {
   const h = boot({ rows: [row('a'), row('b')] });
   await h.emit(started);
   await h.emit(started, 'b');
-  h.advance(9000);
+  h.advance(10000);
   await h.emit(created);
-  h.advance(2000);
+  h.advance(1);
   await h.emit(created, 'b');
+  h.advance(300000);
+  await h.emit(started, 'b');
+  await h.first('b');
+  assert.equal(h.reads.length, 1);
   assert.deepEqual(h.writes, [{ session_ids: ['a'] }]);
+});
+
+test('a draft can wait longer than ten seconds for its first turn', async () => {
+  const h = boot();
+  await h.emit(created);
+  h.advance(300000);
+  await h.emit(started);
+  assert.deepEqual(h.writes, [{ session_ids: ['a'] }]);
+});
+
+test('another turn cannot extend the window for a late creation event', async () => {
+  const h = boot();
+  await h.emit(started);
+  h.advance(10001);
+  await h.emit(started);
+  await h.emit(created);
+  assert.deepEqual([h.reads, h.writes], [[], []]);
+});
+
+test('a gap discards both kinds of pending events, then accepts fresh pairs', async () => {
+  const h = boot({ rows: [row('a'), row('b'), row('c')] });
+  await h.emit(created);
+  await h.emit(started, 'b');
+  await h.emit(created, 'c', { dropped: 2 });
+  await h.emit(started);
+  await h.emit(created, 'b');
+  await h.emit(started, 'c', { dropped: 0 });
+  assert.equal(h.reads.length, 1);
+  assert.deepEqual(h.writes, [{ session_ids: ['c'] }]);
+});
+
+test('a drop on the next turn or an unrelated event invalidates pending creations', async () => {
+  const h = boot({ rows: [row('a'), row('b')] });
+  await h.emit(created);
+  await h.emit(started, 'a', { dropped: 1 });
+  await h.emit(created, 'b');
+  await h.receive({ type: 'event', name: 'did-turn-end', dropped: 1 });
+  await h.emit(started, 'b');
+  assert.deepEqual([h.reads, h.writes], [[], []]);
 });
 
 test('duplicates, subsequent turns after unpin and a restart never cause a repeat write', async () => {
@@ -121,6 +164,31 @@ test('reads both switches at the time of use, including changes while running', 
   assert.deepEqual(h.writes, [{ session_ids: ['c'] }]);
 });
 
+test('both switches off skips history and enabling later never backfills', async () => {
+  const settings = { dialogue: false, project: false };
+  const h = boot({ settings, rows: [row('a'), row('b', { workspaceKind: 'project' })] });
+  await h.first();
+  assert.deepEqual([h.reads, h.writes], [[], []]);
+  settings.project = true;
+  await h.emit(started);
+  await h.first('b');
+  assert.equal(h.reads.length, 1);
+  assert.deepEqual(h.writes, [{ session_ids: ['b'] }]);
+});
+
+test('disabling while inspecting stops writes and further history lookups', async () => {
+  for (const rows of [[], [row('a')]]) {
+    const settings = { project: false };
+    const h = boot({ settings, list: () => {
+      settings.dialogue = false;
+      return result({ sessions: rows });
+    } });
+    await h.first();
+    assert.equal(h.reads.length, 1);
+    assert.deepEqual(h.writes, []);
+  }
+});
+
 test('tolerates a delayed session and asynchronous user send timestamp', async () => {
   const h = boot({ list: n => result({ sessions: n === 1 ? [] : [row('a', n === 2 ? { userSendAt: null } : {})] }) });
   await h.first();
@@ -132,15 +200,33 @@ test('tolerates a delayed session and asynchronous user send timestamp', async (
   assert.deepEqual(missing.writes, []);
 });
 
-test('archive during an async lookup cancels the pin', async () => {
-  let resolve;
-  const h = boot({ list: () => new Promise(done => { resolve = done; }) });
-  await h.emit(created);
-  const task = h.emit(started);
-  await h.emit(archived);
-  resolve(result({ sessions: [row('a')] }));
-  await task;
-  assert.deepEqual(h.writes, []);
+test('archive or a gap during lookup cancels retries and the pending pin', async () => {
+  for (const name of [archived, 'did-turn-end']) {
+    for (const rows of [[row('a')], []]) {
+      const h = boot({ list: async () => {
+        if (name === archived) await h.emit(archived);
+        else await h.emit(name, 'other', { dropped: 1 });
+        return result({ sessions: rows });
+      } });
+      await h.first();
+      assert.equal(h.reads.length, 1);
+      assert.deepEqual(h.writes, []);
+      assert.deepEqual(h.warnings, []);
+    }
+  }
+});
+
+test('a gap while reading preferences cancels the next history or pin request', async () => {
+  for (const completedReads of [0, 1]) {
+    const h = boot({ preferences: async () => {
+      if (h.reads.length === completedReads) await h.emit('did-session-switched', 'other', { dropped: 1 });
+      return { ok: true, json: async () => ({}) };
+    } });
+    await h.first();
+    assert.equal(h.reads.length, completedReads);
+    assert.deepEqual(h.writes, []);
+    assert.deepEqual(h.warnings, []);
+  }
 });
 
 test('failed metadata or settings checks fail closed and never log host payloads', async () => {
