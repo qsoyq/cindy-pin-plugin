@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta name="color-scheme" content="light dark">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="settings.css">
+  <script src="settings.js" defer></script>
+</head>
+<body>
+  <fieldset disabled>
+    <legend id="heading">Pin on first message</legend>
+    <label><span id="dialogue-label">New conversations</span><input id="dialogue" type="checkbox" role="switch"></label>
+    <label><span id="project-label">New project tasks</span><input id="project" type="checkbox" role="switch"></label>
+  </fieldset>
+  <p id="note">Existing conversations stay as they are. Once you unpin a task, sending another message won’t pin it again.</p>
+  <p id="status" role="status"></p>
+</body>
+</html>

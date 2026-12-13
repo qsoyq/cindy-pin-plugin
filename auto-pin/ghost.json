@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 3,
+  "id": "qsoyq-pin",
+  "name": "Auto Pin",
+  "version": "1.0.0",
+  "minCindyVersion": "0.1.178",
+  "author": "qsoyq",
+  "description": "Pin new conversations and project tasks when you first send a message. Choose which types to pin in settings. Unpinning a conversation keeps it unpinned.",
+  "releaseNotes": "新对话和项目任务在首次发送消息时自动置顶。两类任务可分别开关，手动取消后续聊不会再次置顶。",
+  "githubRelease": "qsoyq/cindy-pin-plugin",
+  "entry": "main.js",
+  "launch": "resident",
+  "settingsHtml": "settings.html",
+  "showTaskPreferences": false,
+  "locales": {
+    "en": "locales/en.json",
+    "zh-CN": "locales/zh-CN.json"
+  },
+  "readme": {
+    "en": "README.md",
+    "zh-CN": "README.zh-CN.md"
+  },
+  "subscribe": {
+    "topics": [
+      "session",
+      "turn"
+    ]
+  },
+  "agent": {
+    "hostTools": [
+      "history",
+      "control"
+    ]
+  }
+}

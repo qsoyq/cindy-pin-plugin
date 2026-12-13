@@ -1,0 +1,69 @@
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { chromium } = require('playwright-core');
+
+async function exercise(browser, locale, colorScheme, width) {
+  const page = await browser.newPage({ colorScheme, viewport: { width, height: 480 } });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const zh = locale === 'zh-CN';
+  let settings = { unrelated: 42 };
+  let failed = false;
+  await page.route('**/*', async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== 'https://plugin.test') {
+      errors.push('External request');
+      return route.abort();
+    }
+    if (url.pathname === '/app-context') return route.fulfill({ json: { context: { uiLocale: locale } } });
+    if (url.pathname === '/kv') {
+      if (failed) return route.fulfill({ status: 503 });
+      if (request.method() === 'PUT') {
+        settings = JSON.parse(request.postData());
+        return route.fulfill({ status: 204 });
+      }
+      return route.fulfill({ json: settings });
+    }
+    if (!['/settings.html', '/settings.css', '/settings.js'].includes(url.pathname)) return route.abort();
+    return route.fulfill({ path: path.join(__dirname, '../auto-pin', url.pathname),
+      headers: { 'Content-Security-Policy': "default-src 'self'" } });
+  });
+  await page.goto('https://plugin.test/settings.html');
+  const dialogue = page.getByRole('switch', { name: zh ? '新对话' : 'New conversations' });
+  const project = page.getByRole('switch', { name: zh ? '新项目任务' : 'New project tasks' });
+  await page.waitForSelector('fieldset:enabled');
+  assert.equal(await dialogue.isChecked(), true);
+  assert.equal(await project.isChecked(), true);
+  assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth), true);
+  await dialogue.click();
+  await page.getByText(zh ? '已保存' : 'Saved', { exact: true }).waitFor();
+  assert.deepEqual(settings, { unrelated: 42, dialogue: false });
+  await page.reload();
+  await page.waitForSelector('fieldset:enabled');
+  assert.equal(await dialogue.isChecked(), false);
+  assert.equal(await project.isChecked(), true);
+  failed = true;
+  await project.press('Space');
+  await page.waitForSelector('#status[data-error]');
+  assert.equal(await project.isChecked(), true);
+  assert.equal(await project.isEnabled(), true);
+  await page.reload();
+  await page.waitForSelector('#status[data-error]');
+  assert.equal(await dialogue.isEnabled(), false);
+  assert.deepEqual(errors, []);
+  await page.close();
+  console.log('OK', locale, colorScheme, width);
+}
+
+(async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ||
+    (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : undefined) });
+  try {
+    for (const locale of ['zh-CN', 'en', 'ja']) {
+      for (const scheme of ['light', 'dark']) await exercise(browser, locale, scheme, scheme === 'light' ? 480 : 320);
+    }
+  } finally {
+    await browser.close();
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });
