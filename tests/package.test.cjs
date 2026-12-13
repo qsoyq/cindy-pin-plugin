@@ -7,7 +7,7 @@ const { tmpdir } = require('node:os');
 const manifest = require('../auto-pin/ghost.json');
 
 test('manifest grants metadata events and the two necessary groups only', () => {
-  assert.equal(manifest.id, 'qsoyq-pin');
+  assert.equal(manifest.id, 'auto-pin');
   assert.equal(manifest.launch, 'resident');
   assert.deepEqual(manifest.subscribe, { topics: ['session', 'turn'] });
   assert.deepEqual(manifest.agent, { hostTools: ['history', 'control'] });
@@ -53,7 +53,7 @@ test('initial and unchanged pushes only build, upgrades release, downgrades fail
   writeFileSync(join(cwd, 'auto-pin/main.js'), 'uncommitted');
   writeFileSync(join(cwd, 'auto-pin/local.txt'), 'untracked');
   assert.match(pack('0'.repeat(40)), /changed=false/);
-  const archive = join(cwd, 'dist/qsoyq-pin-1.0.0.cindy');
+  const archive = join(cwd, 'dist/auto-pin-1.0.0.cindy');
   assert.equal(execFileSync('unzip', ['-p', archive, 'main.js'], { encoding: 'utf8' }),
     readFileSync(join(__dirname, '../auto-pin/main.js'), 'utf8'));
   assert.match(pack(first), /changed=false/);

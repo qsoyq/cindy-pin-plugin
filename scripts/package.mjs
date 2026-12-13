@@ -9,7 +9,7 @@ const git = (...args) => run('git', ...args);
 const read = path => JSON.parse(git('show', path));
 const manifest = read('HEAD:auto-pin/ghost.json');
 const { id, version, githubRelease, releaseNotes } = manifest;
-assert.equal(id, 'qsoyq-pin');
+assert.equal(id, 'auto-pin');
 assert.equal(githubRelease, 'qsoyq/cindy-pin-plugin');
 assert.ok(version && version.length <= 32 && semver.valid(version) === version, 'Expected canonical SemVer');
 assert.ok(releaseNotes?.trim(), 'Missing release notes');

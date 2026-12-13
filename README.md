@@ -7,8 +7,10 @@
 ## 安装
 
 1. 使用 Cindy 桌面版 0.1.178 或更高版本。在 [Actions](https://github.com/qsoyq/cindy-pin-plugin/actions/workflows/release.yml) 的成功构建中下载并解压构建产物，或从 [Releases](https://github.com/qsoyq/cindy-pin-plugin/releases) 下载已发布的 .cindy 文件。
-2. 在 Cindy 中导入 `qsoyq-pin-版本号.cindy`，核对权限并启用插件。插件 ID 为 `qsoyq-pin`，沿用 Cindy 默认图标。
+2. 在 Cindy 中导入 `auto-pin-版本号.cindy`，核对权限并启用插件。插件 ID 为 `auto-pin`，沿用 Cindy 默认图标。
 3. 新建对话并发送一条消息。默认同时处理普通对话和项目任务，插件设置页可分别开关。无需聊天命令或密钥。
+
+如果安装过改名前的测试包，请先停用旧插件，再导入新包并重新核对两个开关。Cindy 按插件 ID 保存设置，新 ID 不会继承旧设置。已有对话的置顶状态不受影响。
 
 ## 工作方式
 
