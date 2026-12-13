@@ -24,7 +24,7 @@ if (before && before !== '0'.repeat(40)) {
 }
 
 const expected = ['ghost.json', 'main.js', 'settings.html', 'settings.js', 'settings.css',
-  'README.md', 'README.zh-CN.md', 'locales/en.json', 'locales/zh-CN.json'].sort();
+  'LICENSE', 'README.md', 'README.zh-CN.md', 'locales/en.json', 'locales/zh-CN.json'].sort();
 const entries = git('ls-tree', '-rz', 'HEAD:auto-pin').split('\0').filter(Boolean);
 const files = entries.map(record => {
   assert.match(record, /^100644 blob /, 'Only regular plugin files are allowed');

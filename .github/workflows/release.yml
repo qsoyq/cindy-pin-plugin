@@ -32,7 +32,12 @@ jobs:
       - run: npm test
       - name: Check settings in Chrome
         run: |
-          export CHROMIUM_PATH="$(command -v google-chrome)"
+          if command -v google-chrome >/dev/null; then
+            CHROMIUM_PATH=$(command -v google-chrome)
+            export CHROMIUM_PATH
+          else
+            npx --no-install playwright-core install --only-shell chromium
+          fi
           npm run test:browser
       - id: package
         env:
@@ -86,11 +91,19 @@ jobs:
             echo "::error::$tag already points to a different commit."
             exit 1
           fi
-          if gh release view "$tag" --json assets,isDraft | jq -e --arg name "$asset" '
-            .isDraft == false and any(.assets[]; .name == $name and .state == "uploaded")'; then
-            echo "$asset already published."
-            exit 0
-          fi
+          # Include drafts. A failed lookup must stop the job, not authorize a new release.
+          state=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" |
+            jq -r --arg tag "$tag" --arg name "$asset" --arg digest "sha256:$SHA256" '
+              .[] | select(.tag_name == $tag) |
+              if .draft then "draft"
+              elif any(.assets[]; .name == $name and .state == "uploaded" and .digest == $digest)
+              then "published"
+              else "incomplete or different package" end')
+          case "$state" in
+            published) echo "$asset already published and verified."; exit 0 ;;
+            '') ;;
+            *) echo "::error::$tag has an existing release ($state). Inspect it before retrying."; exit 1 ;;
+          esac
           flags=(--title "Auto Pin $tag" --notes-file notes.md)
           if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
           gh release create "$tag" "$asset" --target "$GITHUB_SHA" "${flags[@]}"
