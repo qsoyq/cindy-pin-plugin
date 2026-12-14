@@ -10,6 +10,8 @@
     byId('heading').textContent = '首次发送消息时自动置顶';
     byId('dialogue-label').textContent = '新对话';
     byId('project-label').textContent = '新项目任务';
+    byId('foreground-label').textContent = '仅置顶本机前台会话';
+    byId('foreground-note').textContent = '开启后会跳过后台任务，也可能漏掉远程发起的对话。前台状态无法确认消息是谁发的。';
     byId('note').textContent = '已有对话保持原样。手动取消置顶后，继续聊天不会再次置顶。';
   }
 
@@ -21,7 +23,9 @@
 
   try {
     const settings = await load();
-    for (const input of switches) input.checked = settings[input.id] !== false;
+    for (const input of switches) {
+      input.checked = input.id === 'foregroundOnly' ? settings.foregroundOnly === true : settings[input.id] !== false;
+    }
     fields.disabled = false;
   } catch {
     status.dataset.error = '';

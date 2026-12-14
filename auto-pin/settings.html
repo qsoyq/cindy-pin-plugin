@@ -12,6 +12,8 @@
     <legend id="heading">Pin on first message</legend>
     <label><span id="dialogue-label">New conversations</span><input id="dialogue" type="checkbox" role="switch"></label>
     <label><span id="project-label">New project tasks</span><input id="project" type="checkbox" role="switch"></label>
+    <label><span id="foreground-label">Only pin foreground sessions on this computer</span><input id="foregroundOnly" type="checkbox" role="switch" aria-describedby="foreground-note"></label>
+    <p id="foreground-note">This skips background tasks and may skip messages sent remotely. Foreground activity alone cannot confirm who sent a message.</p>
   </fieldset>
   <p id="note">Existing conversations stay as they are. Once you unpin a task, sending another message won’t pin it again.</p>
   <p id="status" role="status"></p>
