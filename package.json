@@ -1,7 +1,7 @@
 {
-  "name": "cindy-pin-plugin",
+  "name": "auto-pin",
   "private": true,
-  "description": "Auto Pin for Cindy",
+  "description": "auto-pin for Cindy",
   "scripts": {
     "test": "node --test tests/*.test.cjs",
     "test:browser": "node tests/browser.cjs",

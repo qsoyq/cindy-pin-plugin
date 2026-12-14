@@ -1,4 +1,4 @@
-name: Build and release Auto Pin
+name: Build and release auto-pin
 
 on:
   push:
@@ -104,6 +104,6 @@ jobs:
             '') ;;
             *) echo "::error::$tag has an existing release ($state). Inspect it before retrying."; exit 1 ;;
           esac
-          flags=(--title "Auto Pin $tag" --notes-file notes.md)
+          flags=(--title "auto-pin $tag" --notes-file notes.md)
           if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
           gh release create "$tag" "$asset" --target "$GITHUB_SHA" "${flags[@]}"

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 3,
   "id": "auto-pin",
-  "name": "Auto Pin",
+  "name": "auto-pin",
   "version": "1.0.1",
   "minCindyVersion": "0.1.178",
   "author": "qsoyq",

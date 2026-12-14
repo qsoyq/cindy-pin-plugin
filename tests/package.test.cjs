@@ -20,10 +20,16 @@ test('manifest grants metadata events and the two necessary groups only', () => 
   for (const field of ['tools', 'node', 'network', 'fs', 'sessionContext', 'icon']) assert.ok(!(field in manifest));
   assert.equal(manifest.entry, 'main.js');
   assert.equal(manifest.settingsHtml, 'settings.html');
+});
+
+test('the plugin name matches its stable ID in every locale and guide', () => {
+  assert.equal(manifest.name, manifest.id);
   for (const locale of ['en', 'zh-CN']) {
     const strings = require('../auto-pin/' + manifest.locales[locale]);
-    assert.ok(strings.name && strings.description);
-    assert.ok(readFileSync(join(__dirname, '../auto-pin', manifest.readme[locale]), 'utf8').length);
+    assert.equal(strings.name, manifest.name);
+    assert.ok(strings.description);
+    const guide = readFileSync(join(__dirname, '../auto-pin', manifest.readme[locale]), 'utf8');
+    assert.equal(guide.split(/\r?\n/, 1)[0], '# ' + manifest.name);
   }
 });
 
