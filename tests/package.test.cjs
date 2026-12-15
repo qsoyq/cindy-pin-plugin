@@ -18,9 +18,17 @@ test('manifest grants metadata events and the two necessary groups only', () => 
   assert.equal(manifest.launch, 'resident');
   assert.deepEqual(manifest.subscribe, { topics: ['session', 'turn'] });
   assert.deepEqual(manifest.agent, { hostTools: ['history', 'control'] });
-  for (const field of ['tools', 'node', 'network', 'sessionContext', 'icon']) assert.ok(!(field in manifest));
+  for (const field of ['tools', 'node', 'network', 'sessionContext']) assert.ok(!(field in manifest));
   assert.equal(manifest.entry, 'main.js');
   assert.equal(manifest.settingsHtml, 'settings.html');
+});
+
+test('the plugin icon is a square PNG within the Cindy size limit', () => {
+  assert.equal(manifest.icon, 'assets/icon.png');
+  const icon = readFileSync(join(__dirname, '../auto-pin', manifest.icon));
+  assert.ok(icon.length <= 180 * 1024);
+  assert.equal(icon.toString('hex', 0, 8), '89504e470d0a1a0a');
+  assert.equal(icon.readUInt32BE(16), icon.readUInt32BE(20), 'Expected equal PNG width and height');
 });
 
 test('the plugin name matches its stable ID in every locale and guide', () => {

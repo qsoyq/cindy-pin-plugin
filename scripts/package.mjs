@@ -23,7 +23,7 @@ if (before && before !== '0'.repeat(40)) {
   changed = semver.gt(version, previous);
 }
 
-const expected = ['ghost.json', 'main.js', 'settings.html', 'settings.js', 'settings.css',
+const expected = ['ghost.json', 'assets/icon.png', 'main.js', 'settings.html', 'settings.js', 'settings.css',
   'LICENSE', 'README.md', 'README.zh-CN.md', 'locales/en.json', 'locales/zh-CN.json'].sort();
 const entries = git('ls-tree', '-rz', 'HEAD:auto-pin').split('\0').filter(Boolean);
 const files = entries.map(record => {
