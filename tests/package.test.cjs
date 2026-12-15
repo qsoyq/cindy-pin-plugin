@@ -14,10 +14,11 @@ test('the bundled MIT license matches the repository license', () => {
 
 test('manifest grants metadata events and the two necessary groups only', () => {
   assert.equal(manifest.id, 'auto-pin');
+  assert.equal(manifest.fs, true);
   assert.equal(manifest.launch, 'resident');
   assert.deepEqual(manifest.subscribe, { topics: ['session', 'turn'] });
   assert.deepEqual(manifest.agent, { hostTools: ['history', 'control'] });
-  for (const field of ['tools', 'node', 'network', 'fs', 'sessionContext', 'icon']) assert.ok(!(field in manifest));
+  for (const field of ['tools', 'node', 'network', 'sessionContext', 'icon']) assert.ok(!(field in manifest));
   assert.equal(manifest.entry, 'main.js');
   assert.equal(manifest.settingsHtml, 'settings.html');
 });
