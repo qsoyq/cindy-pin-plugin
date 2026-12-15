@@ -426,3 +426,118 @@ test('unavailable or blocked diagnostics never block pinning', async () => {
     assert.doesNotMatch(JSON.stringify(h.warnings), /private/);
   }
 });
+
+const iso = ms => new Date(ms).toISOString();
+function fresh(fields = {}) {
+  return row('a', { createdAt: iso(100100), userSendAt: iso(100038), messageCount: 1, ...fields });
+}
+function remote(options = {}) {
+  const h = boot({ rows: [fresh()], ...options });
+  h.advance(400);
+  h.turn = () => h.emit(started, 'a', { ts: 100400 });
+  return h;
+}
+
+test('a missing create uses a single bounded query and accepts controller clock skew', async () => {
+  for (const messageCount of [1, 2]) {
+    const delays = [];
+    const d = diagnostics();
+    const h = remote({ send: d.send, rows: [fresh({ messageCount })], onDelay: ms => delays.push(ms) });
+    await Promise.all([h.turn(), h.turn()]);
+    await h.emit(created);
+    assert.deepEqual(delays, [500]);
+    assert.deepEqual(h.reads, [{ device: 'local', source: 'desktop', limit: 25, order: 'desc',
+      time_field: 'created', from: iso(100000), to: iso(100401) }]);
+    assert.deepEqual(h.writes, [{ session_ids: ['a'] }]);
+    assert.ok((await d.rows()).some(r => r.outcome === 'fallback-matched'));
+  }
+});
+
+test('unpin is sticky across repeat turns, event loss, restart and a replayed create', async () => {
+  const d = diagnostics();
+  const h = remote({ send: d.send });
+  await h.turn();
+  assert.equal(h.writes.length, 1);
+  // The host reports pinned=false again after the user removes the pin.
+  await h.emit('did-turn-end', 'a', { dropped: 2 });
+  await h.turn();
+  await h.first();
+  assert.equal(h.writes.length, 1);
+  await d.rows();
+  const next = remote({ send: d.send });
+  await next.turn();
+  await next.first();
+  assert.equal(next.writes.length, 0);
+  assert.ok((await d.rows()).some(r => r.outcome === 'already-handled'));
+});
+
+test('an uncertain fallback write is consumed before sending', async () => {
+  const h = remote({ write: () => { throw Error('timeout'); } });
+  await h.turn();
+  await h.first();
+  assert.equal(h.writes.length, 1);
+  assert.equal(h.warnings.length, 1);
+});
+
+test('a delayed creation wins during the grace period or metadata read without a double write', async () => {
+  let arrival;
+  const h = remote({ onDelay: () => { arrival = h.emit(created); } });
+  await h.turn();
+  await arrival;
+  assert.deepEqual(h.reads.map(r => r.time_field), ['activity']);
+  assert.equal(h.writes.length, 1);
+  const other = remote({ list: async n => {
+    if (n === 1) await other.emit(created);
+    return result({ sessions: [fresh()] });
+  } });
+  await other.turn();
+  assert.deepEqual(other.reads.map(r => r.time_field), ['created', 'activity']);
+  assert.equal(other.writes.length, 1);
+});
+
+test('fallback rejects older, pre-start, ambiguous or ineligible sessions', async () => {
+  for (const fields of [
+    { createdAt: iso(99999) }, { createdAt: iso(100401) }, { createdAt: undefined },
+    { userSendAt: iso(90000) }, { userSendAt: 'bad' }, { userSendAt: iso(110401) },
+    { messageCount: 0 }, { messageCount: 3 }, { messageCount: undefined },
+    { source: 'scheduler' }, { status: 'archived' }, { orcaRole: 'worker' },
+    { pinned: true }, { pinned: undefined }, { companion: { role: 'routine' } }, { parentSessionId: 'x' }
+  ]) {
+    const h = remote({ rows: [fresh(fields)] });
+    await h.turn();
+    assert.equal(h.writes.length, 0, JSON.stringify(fields));
+  }
+  const old = remote({ rows: [] });
+  await old.turn();
+  await old.turn();
+  assert.equal(old.reads.length, 1);
+  assert.equal(old.writes.length, 0);
+});
+
+test('creation window includes exactly ten seconds and expires on a stalled lookup', async () => {
+  for (const age of [10000, 10001]) {
+    const h = boot({ rows: [fresh({ userSendAt: iso(100100) })] });
+    h.advance(age + 100);
+    await h.emit(started, 'a', { ts: 100100 + age });
+    assert.equal(h.writes.length, age === 10000 ? 1 : 0);
+  }
+  const h = remote({ list: () => { h.advance(10001); return result({ sessions: [fresh()] }); } });
+  await h.turn();
+  assert.equal(h.writes.length, 0);
+});
+
+test('foreground preference, type settings, archival and lost events also gate fallback', async () => {
+  for (const settings of [{ foregroundOnly: true }, { dialogue: false }, { project: false, dialogue: false }]) {
+    const h = remote({ settings });
+    await h.turn();
+    assert.equal(h.writes.length, 0);
+  }
+  for (const name of [archived, 'did-turn-end']) {
+    const h = remote({ onDelay: () => h.emit(name, 'a', name === archived ? {} : { dropped: 1 }) });
+    await h.turn();
+    assert.deepEqual(h.calls, []);
+  }
+  const h = remote({ settings: { foregroundOnly: true }, onDelay: () => h.emit(switched) });
+  await h.turn();
+  assert.equal(h.writes.length, 1);
+});
