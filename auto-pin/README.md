@@ -19,3 +19,9 @@ The plugin runs in the background and listens for session and turn events. It us
 If the first turn arrives before the creation event, auto-pin waits up to 10 seconds for the pair. After that, it skips the session, including later turns. When Cindy reports lost events, the plugin clears pending matches and cancels any pin requests it has yet to send.
 
 The plugin checks the desktop source, user send time and turn events. A missing event, a plugin restart or unavailable metadata can cause a conversation to be skipped.
+
+## Local diagnostics
+
+The plugin uses file access to keep the latest 500 records in events.jsonl in its private data directory. Filter by sessionId to compare event time (ts), receipt time (receivedAt) and log time (loggedAt), all in Unix milliseconds. Records also include the event name, reported drop count and outcome. No chat text, titles, paths or raw responses are logged. Logs stay on this device.
+
+After waiting-for-created or waiting-for-turn, look for matched to confirm both events arrived. A remote-id belongs to another computer. Check the execution computer’s log when investigating remote tasks. Logging failures do not block pinning.

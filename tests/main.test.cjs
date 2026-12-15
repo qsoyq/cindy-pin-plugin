@@ -13,7 +13,7 @@ const row = (id, fields = {}) => ({
 });
 const result = data => ({ content: [{ type: 'text', text: JSON.stringify({ ok: true, ...data }) }] });
 
-function boot({ rows = [row('a')], settings = {}, list, write, preferences, onDelay } = {}) {
+function boot({ rows = [row('a')], settings = {}, list, write, preferences, send, onDelay } = {}) {
   let receive;
   let time = 100_000;
   const reads = [];
@@ -21,6 +21,7 @@ function boot({ rows = [row('a')], settings = {}, list, write, preferences, onDe
   const warnings = [];
   const calls = [];
   const cindy = {
+    send: send ?? (async () => ({ ok: true })),
     onHostMessage(handler) { receive = handler; },
     host: {
       async call(server, name, args) {
@@ -370,4 +371,58 @@ test('an uncertain write is never retried', async () => {
   await h.emit(started);
   assert.equal(h.warnings.length, 1);
   assert.equal(h.writes.length, 1);
+});
+
+function diagnostics() {
+  let file;
+  const send = async ({ type, root, path, op, content }) => {
+    assert.deepEqual([type, root, path], ['fs-request', 'data', 'events.jsonl']);
+    if (op === 'read') return file ? { ok: true, content: file } : { ok: false, errorCode: 'NOT_FOUND' };
+    assert.equal(op, 'write');
+    file = content;
+    return { ok: true };
+  };
+  return { send, rows: async () => {
+    await new Promise(resolve => setImmediate(resolve));
+    return file.trim().split('\n').map(line => JSON.parse(line));
+  } };
+}
+
+test('diagnostics distinguish missing events, remote IDs and a successful pair without payloads', async () => {
+  const d = diagnostics();
+  const h = boot({ send: d.send });
+  await h.emit(started, 'b', { ts: 99000, dropped: 2, data: { sessionId: 'b', text: 'private' } });
+  await h.emit(created, 'device::c');
+  await h.first('a');
+  const rows = await d.rows();
+  assert.deepEqual(rows[1], { name: started, sessionId: 'b', ts: 99000, receivedAt: 100000,
+    dropped: 2, outcome: 'waiting-for-created', loggedAt: 100000 });
+  assert.equal(rows[2].outcome, 'remote-id');
+  assert.deepEqual(rows.slice(3).map(r => r.outcome), ['waiting-for-turn', 'matched', 'list_sessions', 'pin_sessions', 'pin-request-ok']);
+  assert.doesNotMatch(JSON.stringify(rows), /private/);
+});
+
+test('diagnostics preserve recent history across restarts and explain expired reversed pairs', async () => {
+  const d = diagnostics();
+  const h = boot({ send: d.send });
+  await Promise.all(Array.from({ length: 520 }, (_, i) => h.emit(switched, String(i))));
+  assert.equal((await d.rows()).length, 500);
+  const next = boot({ send: d.send });
+  await next.emit(started);
+  next.advance(10001);
+  await next.emit(created);
+  const rows = await d.rows();
+  assert.equal(rows.length, 500);
+  assert.equal(rows.at(-4).sessionId, '519');
+  assert.equal(rows.at(-1).outcome, 'pair-expired');
+  assert.deepEqual(next.writes, []);
+});
+
+test('unavailable or blocked diagnostics never block pinning', async () => {
+  for (const send of [async () => ({ ok: false }), () => new Promise(() => {}), async () => { throw Error('private'); }]) {
+    const h = boot({ send });
+    await h.first();
+    assert.deepEqual(h.writes, [{ session_ids: ['a'] }]);
+    assert.doesNotMatch(JSON.stringify(h.warnings), /private/);
+  }
 });
