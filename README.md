@@ -7,7 +7,7 @@
 ## 安装
 
 1. 使用 Cindy 桌面版 0.1.178 或更高版本。在 [Actions](https://github.com/qsoyq/cindy-pin-plugin/actions/workflows/release.yml) 的成功构建中下载并解压构建产物，或从 [Releases](https://github.com/qsoyq/cindy-pin-plugin/releases) 下载已发布的 .cindy 文件。
-2. 在 Cindy 中导入 `auto-pin-版本号.cindy`，核对权限并启用插件。插件 ID 为 `auto-pin`，沿用 Cindy 默认图标。
+2. 在 Cindy 中导入 `auto-pin-版本号.cindy`，核对插件 ID `auto-pin` 和权限后启用。图标是用红色图钉固定的白色对话气泡。
 3. 新建对话并发送一条消息。默认同时处理普通对话和项目任务，插件设置页可分别开关。无需聊天命令或密钥。
 
 如果安装过改名前的测试包，请先停用旧插件，再导入新包并重新核对插件设置。Cindy 按插件 ID 保存设置，新 ID 不会继承旧设置。已有对话的置顶状态不受影响。
@@ -34,6 +34,8 @@ npm run package
 ~~~
 
 浏览器测试使用独立的无头 Chrome 和模拟的同源接口，可设置 `CHROMIUM_PATH` 指定浏览器。打包只读取 HEAD 中已提交的插件文件，输出到 `dist/`。本地修改需提交后再打包。也可用 Cindy Forge 直接校验并打包 `auto-pin` 目录。
+
+[图标原稿](design/icon.png)保存在插件目录外。打包使用 [512×512 PNG](auto-pin/assets/icon.png)，文件大小不超过 180 KiB。
 
 PR 和 main 分支推送都会运行测试与打包。首次推送只生成构建产物。后续 main 推送中清单版本相对推送前严格升高时，CI 校验 SHA-256 并发布带安装包的 GitHub Release。安装包使用插件 ID 命名，支持从插件设置检查 GitHub 更新。
 
