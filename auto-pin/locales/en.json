@@ -1,4 +1,4 @@
 {
   "name": "auto-pin",
-  "description": "Pin new conversations and project tasks when you first send a message. Choose which types to pin in settings. Unpinning a conversation keeps it unpinned."
+  "description": "Pin new conversations and project tasks on first message. Optionally pin subtasks, automations, Orca Workers, companion routines and plugin tasks. Manual unpins are respected."
 }

@@ -9,9 +9,18 @@
 </head>
 <body>
   <fieldset disabled>
-    <legend id="heading">Pin on first message</legend>
+    <legend id="heading">Auto-pin</legend>
+    <h2 id="regular">Regular tasks</h2>
     <label><span id="dialogue-label">New conversations</span><input id="dialogue" type="checkbox" role="switch"></label>
     <label><span id="project-label">New project tasks</span><input id="project" type="checkbox" role="switch"></label>
+    <h2 id="background">Background tasks</h2>
+    <label><span id="subtask-label">Subtasks dispatched by a main task</span><input id="subtask" type="checkbox" role="switch"></label>
+    <label><span id="automation-label">Automation tasks</span><input id="automation" type="checkbox" role="switch"></label>
+    <label><span id="worker-label">Orca Worker tasks</span><input id="worker" type="checkbox" role="switch"></label>
+    <label><span id="routine-label">Companion routines</span><input id="routine" type="checkbox" role="switch"></label>
+    <label><span id="plugin-label">Plugin-created tasks</span><input id="plugin" type="checkbox" role="switch"></label>
+    <p id="background-note">Includes tasks run on this computer. Automation includes its subtasks. To distinguish dispatches, Cindy may return the first input of the task and its parents, including on other computers. Only origin fields are used.</p>
+    <h2 id="advanced">Advanced</h2>
     <label><span id="foreground-label">Only pin foreground sessions on this computer</span><input id="foregroundOnly" type="checkbox" role="switch" aria-describedby="foreground-note"></label>
     <p id="foreground-note">This skips background tasks and may skip messages sent remotely. Foreground activity alone cannot confirm who sent a message.</p>
   </fieldset>
