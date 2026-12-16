@@ -6,7 +6,9 @@ body {
   color: var(--text-primary, CanvasText);
 }
 fieldset, legend, input { margin: 0; padding: 0; border: 0; min-width: 0; }
-legend { font-weight: 600; margin-bottom: 6px; }
+legend { font-size: 15px; font-weight: 600; }
+h2 { margin: 18px 0 3px; font-size: 12px; font-weight: 600; color: var(--text-secondary, CanvasText); }
+legend + h2 { margin-top: 10px; }
 label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; cursor: pointer; }
 label + label { border-top: 1px solid var(--border-default, color-mix(in srgb, currentColor 12%, transparent)); }
 input {

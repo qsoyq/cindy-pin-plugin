@@ -6,6 +6,7 @@ async function exercise(browser, locale, colorScheme, width) {
   const page = await browser.newPage({ colorScheme, viewport: { width, height: 480 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
+  page.setDefaultTimeout(4500);
   const zh = locale === 'zh-CN';
   let settings = { unrelated: 42 };
   let failed = false;
@@ -36,6 +37,39 @@ async function exercise(browser, locale, colorScheme, width) {
     name: zh ? '仅置顶本机前台会话' : 'Only pin foreground sessions on this computer'
   });
   await page.waitForSelector('fieldset:enabled');
+  const extra = [
+    [
+      "subtask",
+      "主任务派发的子任务",
+      "Subtasks dispatched by a main task"
+    ],
+    [
+      "automation",
+      "自动化创建的任务",
+      "Automation tasks"
+    ],
+    [
+      "worker",
+      "Orca 协作 Worker 任务",
+      "Orca Worker tasks"
+    ],
+    [
+      "routine",
+      "伙伴例行任务",
+      "Companion routines"
+    ],
+    [
+      "plugin",
+      "插件创建的任务",
+      "Plugin-created tasks"
+    ]
+  ];
+  assert.equal(await page.getByRole('switch').count(), 8);
+  for (const [key, cn, en] of extra) {
+    const input = page.getByRole('switch', { name: zh ? cn : en, exact: true });
+    assert.equal(await input.getAttribute('id'), key);
+    assert.equal(await input.isChecked(), false);
+  }
   assert.equal(await dialogue.isChecked(), true);
   assert.equal(await project.isChecked(), true);
   assert.equal(await foreground.isChecked(), false);
@@ -52,6 +86,16 @@ async function exercise(browser, locale, colorScheme, width) {
   assert.equal(await dialogue.isChecked(), false);
   assert.equal(await project.isChecked(), true);
   assert.equal(await foreground.isChecked(), true);
+  for (const [key] of extra) {
+    await page.locator('#' + key).click();
+    await page.waitForSelector('fieldset:enabled');
+    assert.equal(settings[key], true);
+    assert.ok(settings.enabledAt[key] > 0);
+  }
+  await page.reload();
+  await page.waitForSelector('fieldset:enabled');
+  for (const [key] of extra) assert.equal(await page.locator('#' + key).isChecked(), true);
+  assert.equal(settings.unrelated, 42);
   failed = true;
   await foreground.press('Space');
   await page.waitForSelector('#status[data-error]');

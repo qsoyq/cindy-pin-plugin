@@ -13,8 +13,9 @@ const row = (id, fields = {}) => ({
 });
 const result = data => ({ content: [{ type: 'text', text: JSON.stringify({ ok: true, ...data }) }] });
 
-function boot({ rows = [row('a')], settings = {}, list, write, preferences, send, onDelay } = {}) {
-  let receive;
+function boot({ rows = [row('a')], settings = {}, list, write, preferences, send, onDelay, origins = {} } = {}) {
+  let receive, tick;
+  const history = [];
   let time = 100_000;
   const reads = [];
   const writes = [];
@@ -31,6 +32,12 @@ function boot({ rows = [row('a')], settings = {}, list, write, preferences, send
           reads.push({ ...args });
           return list ? list(reads.length) : result({ sessions: rows });
         }
+        if (name === 'get_chat_history') {
+          history.push(JSON.parse(JSON.stringify(args)));
+          const id = args.session_ids[0];
+          return result({ messages: Object.hasOwn(origins, id) ? [{ sessionId: id, role: 'user',
+            content: 'private body', agentMeta: { origin: origins[id] } }] : [] });
+        }
         assert.equal(name, 'pin_sessions');
         writes.push(JSON.parse(JSON.stringify(args)));
         return write ? write() : result({ count: 1 });
@@ -41,6 +48,7 @@ function boot({ rows = [row('a')], settings = {}, list, write, preferences, send
     cindy,
     Date: class extends Date { static now() { return time; } },
     console: { warn: text => warnings.push(text) },
+    setInterval(callback, delay) { assert.equal(delay, 5000); tick = callback; },
     setTimeout: (callback, delay) => {
       onDelay?.(delay);
       queueMicrotask(callback);
@@ -53,7 +61,7 @@ function boot({ rows = [row('a')], settings = {}, list, write, preferences, send
   });
   const emit = (name, sessionId = 'a', extra = {}) => receive({ type: 'event', name, data: { sessionId }, ...extra });
   async function first(id) { await emit(created, id); await emit(started, id); }
-  return { receive, emit, first, reads, writes, warnings, calls, advance: ms => { time += ms; } };
+  return { receive, emit, first, tick, history, reads, writes, warnings, calls, advance: ms => { time += ms; } };
 }
 
 test('new dialogue and project only pin their own local IDs, even with concurrent traffic', async () => {
@@ -540,4 +548,125 @@ test('foreground preference, type settings, archival and lost events also gate f
   const h = remote({ settings: { foregroundOnly: true }, onDelay: () => h.emit(switched) });
   await h.turn();
   assert.equal(h.writes.length, 1);
+});
+
+const dispatch = senderSessionId => ({ kind: 'session', senderSessionId });
+const backgroundOnly = { dialogue: false, project: false };
+
+test('three cross-device dispatches without parent metadata or userSendAt use the first input only', async () => {
+  const d = diagnostics();
+  const ids = ['win', 'mac', 'linux'];
+  const rows = ids.map(id => ({ ...fresh({ userSendAt: undefined, messageCount: 12 }), id }));
+  const origins = { 'controller::root': undefined };
+  for (const id of ids) origins[id] = dispatch('controller::root');
+  const h = boot({ rows, origins, settings: { ...backgroundOnly, subtask: true }, send: d.send });
+  h.advance(1000);
+  await h.tick();
+  await h.tick();
+  assert.deepEqual(h.writes, ids.map(id => ({ session_ids: [id] })));
+  assert.equal(h.history.filter(q => q.session_ids[0] === 'controller::root').length, 1);
+  for (const query of h.history) assert.deepEqual(query, {
+    session_ids: [query.session_ids[0]], roles: ['user'], order: 'asc', limit: 1
+  });
+  assert.doesNotMatch(JSON.stringify(await d.rows()), /private body|controller/);
+  const defaults = boot({ rows, origins });
+  await defaults.tick();
+  assert.deepEqual(defaults.reads, []);
+  await defaults.first('win');
+  assert.deepEqual([defaults.history, defaults.writes], [[], []]);
+});
+
+test('a nested automated dispatch stays under automation, including remote local-relative parents', async () => {
+  const origins = { 'pc::child': dispatch('root'), 'pc::root': { kind: 'scheduler' } };
+  for (const key of ['subtask', 'automation']) {
+    const h = boot({ origins, settings: { [key]: true }, rows: [row('a', {
+      createdBySession: { kind: 'session', deviceId: 'pc', sessionId: 'child' }
+    })] });
+    await h.first();
+    assert.equal(h.writes.length, key === 'automation' ? 1 : 0);
+    assert.deepEqual(h.history.map(x => x.session_ids[0]), ['pc::child', 'pc::root']);
+  }
+});
+
+test('missing input, inaccessible parent, cycles and message text never establish dispatch', async () => {
+  for (const origins of [{}, { a: undefined }, { a: dispatch('missing') }, { a: dispatch('a') }]) {
+    const h = boot({ origins, settings: { subtask: true }, rows: [fresh({ userSendAt: null })] });
+    await h.first();
+    assert.deepEqual(h.writes, []);
+  }
+});
+
+const cases = {
+  subtask: { parentSessionId: 'root' },
+  automation: { source: 'scheduler' },
+  worker: { orcaRole: 'worker', orcaRemoteLead: { deviceId: 'remote' } },
+  routine: { source: 'bot', companion: { role: 'routine', routineId: 'daily' } },
+  plugin: { source: 'plugin' }
+};
+
+test('every background setting is opt-in, independent of workspace, and works without events', async () => {
+  const rows = Object.entries(cases).map(([id, fields]) => ({ ...fresh({ ...fields, userSendAt: undefined,
+    workspaceKind: 'project' }), id }));
+  for (const key of Object.keys(cases)) {
+    const h = boot({ rows, settings: { ...backgroundOnly, [key]: true }, origins: { root: undefined } });
+    h.advance(5000);
+    await h.tick();
+    await h.tick();
+    assert.deepEqual(h.writes, [{ session_ids: [key] }]);
+    assert.equal(h.reads[0].device, 'local');
+    assert.equal(h.reads[0].from, iso(100000));
+    assert.equal(h.reads[0].source, undefined);
+    if (!['automation', 'subtask'].includes(key)) assert.deepEqual(h.history, []);
+  }
+});
+
+test('scan filters out hidden, old, empty, remote, ineligible and already pinned tasks', async () => {
+  const rows = [{ source: 'shared' }, { source: 'side-chat', parentSessionId: 'p' }, { orcaRole: 'lead' },
+    { source: 'bot', companion: { role: 'channel', routineId: 'id' } }, { source: 'bot' }, { source: 'unknown' },
+    { status: 'archived' }, { pinned: true }, { hiddenAt: iso(100000) }, { messageCount: 0 },
+    { createdAt: iso(99999) }, { createdAt: iso(109000) }, { id: 'pc::a' }]
+    .map((fields, i) => fresh({ source: 'plugin', id: 'task' + i, ...fields }));
+  const h = boot({ rows, settings: Object.fromEntries(Object.keys(cases).map(key => [key, true])) });
+  h.advance(1000);
+  await h.tick();
+  assert.deepEqual(h.writes, []);
+});
+
+test('background scan respects foreground-only, settings changes, archival and event loss', async () => {
+  for (const mode of ['foreground', 'changed', 'archive', 'gap', 'enabled-after-creation']) {
+    const settings = { plugin: true, foregroundOnly: mode === 'foreground' };
+    if (mode === 'enabled-after-creation') settings.enabledAt = { plugin: 100200 };
+    const h = boot({ settings, list: async () => {
+      if (mode === 'changed') settings.plugin = false;
+      if (mode === 'archive') await h.emit(archived);
+      if (mode === 'gap') await h.emit(switched, 'other', { dropped: 1 });
+      return result({ sessions: [fresh({ source: 'plugin-page' })] });
+    } });
+    h.advance(500);
+    await h.tick();
+    if (mode === 'foreground') assert.deepEqual(h.reads, []);
+    assert.deepEqual(h.writes, [], mode);
+  }
+});
+
+test('the scan and live event share a single decision even if the write fails', async () => {
+  const h = boot({ settings: { plugin: true }, rows: [fresh({ source: 'plugin' })],
+    write: () => { throw Error('unknown result'); } });
+  h.advance(500);
+  await Promise.all([h.tick(), h.tick(), h.first()]);
+  await h.tick();
+  assert.deepEqual(h.writes, [{ session_ids: ['a'] }]);
+});
+
+test('scan handles pagination and recovers delayed first input, without repinning after unpin', async () => {
+  const h = boot({ settings: { plugin: true }, list: n => n === 1
+    ? result({ sessions: [], hasMore: true, nextCursor: 'page2' })
+    : result({ sessions: [fresh({ source: 'plugin', messageCount: n === 2 ? 0 : 1 })] }) });
+  h.advance(1000);
+  await h.tick();
+  assert.equal(h.reads[1].cursor, 'page2');
+  assert.deepEqual(h.writes, []);
+  await h.tick();
+  await h.tick();
+  assert.deepEqual(h.writes, [{ session_ids: ['a'] }]);
 });
